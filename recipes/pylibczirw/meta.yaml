@@ -6,10 +6,10 @@ package:
   version: {{ version }}
 
 source:
-  git_url: https://github.com/ZEISS/pylibczirw.git
-  git_rev: v{{ version }}
-  git_depth: -1
-  git_submodules: true
+  url: https://pypi.org/packages/source/{{ name[0] }}/{{ name }}/{{ name }}-{{ version }}.tar.gz
+  sha256: a4f50f2419e2da9fabba5c557ad6c52d01f3301c2729e1fbc8751a43db5f9fa9
+  patches:
+    - 0001-use-conda-build-dependencies.patch
 
 build:
   number: 0
@@ -19,6 +19,7 @@ build:
 requirements:
   build:
     - {{ compiler('c') }}
+    - {{ stdlib('c') }}
     - {{ compiler('cxx') }}
     - cmake
     - ninja
@@ -34,8 +35,9 @@ requirements:
     - libcurl
     - openssl
     - zlib
+    - zstd
   run:
-    - python >=3.11,<3.15
+    - python
     - numpy
     - cmake
     - xmltodict
@@ -48,6 +50,7 @@ test:
     - pylibCZIrw.czi
   commands:
     - python -c "from pylibCZIrw import czi; assert czi is not None"
+    - python -c "from importlib.metadata import version; assert version('pylibCZIrw') == '{{ version }}'"
 
 about:
   home: https://github.com/ZEISS/pylibczirw
@@ -56,7 +59,10 @@ about:
     pylibCZIrw provides Python read and write access to CZI documents using
     the cross-platform libCZI C++ library.
   license: LGPL-3.0-or-later
-  license_file: COPYING.LESSER
+  license_file:
+    - COPYING
+    - COPYING.LESSER
+    - NOTICE.txt
   dev_url: https://github.com/ZEISS/pylibczirw
 
 extra:

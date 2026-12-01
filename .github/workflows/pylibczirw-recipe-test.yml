@@ -1,0 +1,107 @@
+name: Test pylibczirw recipe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux x64 / Python 3.13
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out recipe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and test in conda-forge container
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p recipe-test-artifacts
+          docker run --rm \
+            --mount "type=bind,source=${GITHUB_WORKSPACE},target=/workspace" \
+            --workdir /workspace \
+            --env CPU_COUNT=2 \
+            quay.io/condaforge/linux-anvil-x86_64:alma10 \
+            bash -euo pipefail -c '
+              source /opt/conda/etc/profile.d/conda.sh
+              conda activate base
+              conda install --yes --override-channels -c conda-forge \
+                python=3.12 conda-build conda-index conda-smithy
+              bash .github/workflows/scripts/test_pylibczirw.sh linux64
+            ' 2>&1 | tee recipe-test-artifacts/container.log
+
+      - name: Upload packages and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pylibczirw-linux-64-py313
+          path: |
+            recipe-test-artifacts/*.log
+            recipe-test-artifacts/packages/**/*.conda
+          if-no-files-found: warn
+          retention-days: 14
+
+  macos:
+    name: ${{ matrix.platform }} / Python 3.13
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: osx-64
+            runner: macos-15-intel
+            variant: osx64
+          - platform: osx-arm64
+            runner: macos-15
+            variant: osx_arm64
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - name: Check out recipe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install build tools
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        with:
+          micromamba-version: "2.7.0-0"
+          environment-name: recipe-build
+          condarc: |
+            channels:
+              - conda-forge
+            channel_priority: strict
+          create-args: >-
+            python=3.12
+            conda
+            conda-build
+            conda-index
+            conda-smithy
+
+      - name: Build and test on native macOS
+        env:
+          VARIANT: ${{ matrix.variant }}
+          CPU_COUNT: "2"
+        run: |
+          set -euo pipefail
+          export CONDA_BUILD_SYSROOT
+          CONDA_BUILD_SYSROOT="$(xcrun --show-sdk-path)"
+          bash .github/workflows/scripts/test_pylibczirw.sh "$VARIANT"
+
+      - name: Upload packages and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pylibczirw-${{ matrix.platform }}-py313
+          path: |
+            recipe-test-artifacts/*.log
+            recipe-test-artifacts/packages/**/*.conda
+          if-no-files-found: warn
+          retention-days: 14

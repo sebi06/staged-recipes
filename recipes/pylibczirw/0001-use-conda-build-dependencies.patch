@@ -1,0 +1,89 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9c861ef..b9a0e40 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -19,7 +19,9 @@ endif()
+ configure_file(${CMAKE_CURRENT_SOURCE_DIR}/_pylibCZIrw/src/pylibCZIrw_Config.h.in ${CMAKE_CURRENT_SOURCE_DIR}/_pylibCZIrw/src/pylibCZIrw_Config.h @ONLY)
+ 
+  # Instruct to use the static-version of the runtime library (on Windows) -> c.f. https://cmake.org/cmake/help/latest/variable/CMAKE_MSVC_RUNTIME_LIBRARY.html
+-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
++if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
++  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
++endif()
+ 
+ # bring in libczi (which is a git-submodule of this repository)
+ # we turn off some unnecessary things 
+@@ -39,7 +41,11 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+ add_subdirectory(libs/libCZIrw)
+ 
+ # bring in pybind11 (which is a git-submodule of this repository)
+-add_subdirectory(libs/pybind11)
++if("$ENV{CONDA_BUILD}" STREQUAL "1")
++  find_package(pybind11 CONFIG REQUIRED)
++else()
++  add_subdirectory(libs/pybind11)
++endif()
+ 
+ # this is a static library containing the C-API which we want to expose to Python
+ add_subdirectory(_pylibCZIrw/src/api)
+diff --git a/setup.py b/setup.py
+index 7fe1cce..93bc6bd 100644
+--- a/setup.py
++++ b/setup.py
+@@ -3,6 +3,7 @@
+ import os
+ import platform
+ import re
++import shlex
+ import shutil
+ import subprocess  # nosec blacklist
+ import sys
+@@ -231,7 +232,7 @@ class CMakeBuild(build_ext):
+         """Builds CMake extension."""
+ 
+         path_var = os.environ["PATH"]
+-        path_var = str(Path(sys.executable).parent) + ":" + path_var
++        path_var = str(Path(sys.executable).parent) + os.pathsep + path_var
+         env = dict(os.environ.copy(), PATH=path_var)
+         extdir = os.path.abspath(os.path.dirname(self.get_ext_fullpath(ext.name)))
+         cmake_args = [
+@@ -251,14 +252,36 @@ class CMakeBuild(build_ext):
+ 
+         cmake_args += ["-DPYLIBCZIRW_VERSION=" + VERSION]  # Have the same version as the Python package
+ 
+-        if platform.system() == "Windows":
++        if os.environ.get("CONDA_BUILD") == "1":
++            prefix = Path(os.environ["PREFIX"])
++            if platform.system() == "Windows":
++                prefix /= "Library"
++            cmake_args += [
++                "-G", "Ninja",
++                "-DCMAKE_BUILD_TYPE=" + cfg,
++                "-DCMAKE_PREFIX_PATH=" + prefix.as_posix(),
++                "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
++                "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
++                "-DLIBCZI_BUILD_PREFER_EXTERNALPACKAGE_LIBCURL=ON",
++                "-DLIBCZI_BUILD_PREFER_EXTERNALPACKAGE_EIGEN3=ON",
++                "-DLIBCZI_BUILD_PREFER_EXTERNALPACKAGE_ZSTD=ON",
++                "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
++                "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>DLL",
++            ]
++            extra_cmake_args = os.environ.get("CMAKE_ARGS", "")
++            if platform.system() == "Windows":
++                extra_cmake_args = extra_cmake_args.replace("\\", "/")
++            cmake_args += shlex.split(extra_cmake_args)
++            build_args += ["--parallel", os.environ.get("CPU_COUNT", "2")]
++        elif platform.system() == "Windows":
+             new_cmake_args, new_build_args = self._build_extension_windows(cfg, extdir)
+         elif platform.system() == "Darwin":  # macOS
+             new_cmake_args, new_build_args = self._build_extension_macos(cfg, self.debug)
+         else:  # Linux
+             new_cmake_args, new_build_args = self._build_extension_linux(cfg)
+-        cmake_args += new_cmake_args
+-        build_args += new_build_args
++        if os.environ.get("CONDA_BUILD") != "1":
++            cmake_args += new_cmake_args
++            build_args += new_build_args
+ 
+         env["CXXFLAGS"] = '{} -DVERSION_INFO=\\"{}\\"'.format(  # pylint: disable=consider-using-f-string
+             env.get("CXXFLAGS", ""), self.distribution.get_version()
