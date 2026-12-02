@@ -23,6 +23,7 @@ jobs:
           set -euo pipefail
           mkdir -p recipe-test-artifacts
           docker run --rm \
+            --env HOST_USER_ID="$(id -u)" \
             --mount "type=bind,source=${GITHUB_WORKSPACE},target=/workspace" \
             --workdir /workspace \
             --env CPU_COUNT=2 \
