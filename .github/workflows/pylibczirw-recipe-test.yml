@@ -32,6 +32,7 @@ jobs:
               conda activate base
               conda install --yes --override-channels -c conda-forge \
                 python=3.12 conda-build conda-index conda-smithy
+              cd /workspace
               bash .github/workflows/scripts/test_pylibczirw.sh linux64
             ' 2>&1 | tee recipe-test-artifacts/container.log
 

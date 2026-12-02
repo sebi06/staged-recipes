@@ -13,10 +13,14 @@ libcurl, zstd, and pybind11 instead of vcpkg, Homebrew, or dependency downloads.
 It also honors the selected MSVC runtime, using the dynamic runtime for conda.
 The upstream wheel-build paths remain unchanged.
 
+A second source patch includes `<locale>` explicitly where libCZI uses
+`std::wstring_convert`, as required by newer macOS C++ standard libraries.
+
 The recipe tests both the installed distribution version and a lossless CZI
 write/read roundtrip. Recipe lint, package build, and clean-install tests passed
-on Windows x64 with Python 3.13 (free-threaded) and NumPy 2.2. Linux and macOS
-builds still need validation before claiming support on those platforms.
+on Windows x64 with Python 3.13 (free-threaded) and NumPy 2.2, and on Linux x64
+in the conda-forge container with Python 3.13 and NumPy 2.2. macOS builds still
+need validation before claiming support on that platform.
 
 ## Local test
 

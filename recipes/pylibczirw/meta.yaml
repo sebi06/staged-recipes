@@ -10,6 +10,7 @@ source:
   sha256: a4f50f2419e2da9fabba5c557ad6c52d01f3301c2729e1fbc8751a43db5f9fa9
   patches:
     - 0001-use-conda-build-dependencies.patch
+    - 0002-include-locale-for-wstring-convert.patch
 
 build:
   number: 0
